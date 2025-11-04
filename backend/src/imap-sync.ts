@@ -26,13 +26,14 @@ export function startImapSync(accounts: ImapAccount[], socketServer: Server) {
 }
 
 async function startOne(acc: ImapAccount, socketServer: Server) {
-  const imap = new Imap({
-    user: acc.user,
-    password: acc.password,
-    host: acc.host,
-    port: acc.port,
-    tls: acc.tls,
-  });
+const imap = new Imap({
+  user: acc.user,
+  password: acc.password,
+  host: acc.host,
+  port: acc.port,
+  tls: acc.tls,
+  tlsOptions: { rejectUnauthorized: false } 
+});
 
   function openBox(cb: (err?: any) => void) {
     const folder = (acc.folders && acc.folders[0]) || "INBOX";

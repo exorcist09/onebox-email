@@ -1,83 +1,59 @@
-import { es } from "./elastic.js";
+// src/rag.ts
 import OpenAI from "openai";
+import { es } from "./elastic.js";
+import dotenv from "dotenv";
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY!,
-});
-
-/**
- * Index a Knowledge Base (KB) item into Elasticsearch with an embedding.
- */
-export async function indexKBItem(title: string, content: string): Promise<void> {
-  // Generate embedding using OpenAI
-  const embResp = await openai.embeddings.create({
-    model: process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small",
-    input: content,
-  });
-
-  const embedding = embResp.data[0].embedding;
-
-  // Index document in Elasticsearch (ES v9+ uses `document` instead of `body`)
-  await es.index({
-    index: "kb",
-    document: {
-      title,
-      content,
-      embedding,
-    },
-  } as any);
-}
+dotenv.config();
+const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY! });
 
 /**
- * Suggest a short, polite reply to an email using KB context + LLM.
+ * Suggests a professional reply for a given email using RAG.
+ * @param emailText - The incoming email content
  */
 export async function suggestReply(emailText: string): Promise<string> {
-  // Generate embedding for the input email
-  const embResp = await openai.embeddings.create({
-    model: process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small",
-    input: emailText,
-  });
+  try {
+    // 1️⃣ Get embedding for the incoming email
+    const emb = await client.embeddings.create({
+      model: process.env.OPENAI_EMBEDDING_MODEL!,
+      input: emailText
+    });
+    const vector = emb.data[0].embedding;
 
-  const qEmb = embResp.data[0].embedding;
+    // 2️⃣ Retrieve relevant context from vector DB (Elasticsearch)
+    const resp = await es.search({
+      index: "knowledge",
+      knn: {
+        field: "embedding",
+        query_vector: vector,
+        k: 3,
+        num_candidates: 3
+      }
+    });
 
-  // Perform vector similarity search in Elasticsearch
-  const resp = await es.search({
-    index: "kb",
-    size: 3,
-    query: {
-      script_score: {
-        query: { match_all: {} },
-        script: {
-          source: "cosineSimilarity(params.query_vector, 'embedding') + 1.0",
-          params: { query_vector: qEmb },
-        },
-      },
-    },
-  } as any);
+    const context = resp.hits.hits.map((h: any) => h._source.text).join("\n");
 
-  // Combine the top KB hits into a single context string
-  const hits = (resp.hits.hits as any[])
-    .map((h) => h._source.content)
-    .join("\n\n");
+    // 3️⃣ Use the LLM with retrieved context to generate a reply
+    const prompt = `
+You are a helpful assistant that writes short, polite, and professional email replies.
+Use the context below to guide your response.
 
-  // Construct LLM prompt
-  const prompt = `You are an assistant. Use the following knowledge base (product + outreach agenda) to craft a short, polite reply to the email below. If the lead is interested, include the meeting booking link: https://cal.com/example.
-
-Knowledge base:
-${hits}
+Context:
+${context}
 
 Email:
 ${emailText}
 
-Reply:
+Write a concise and appropriate reply:
 `;
 
-  // Generate AI-based reply using OpenAI Chat API
-  const gresp = await openai.chat.completions.create({
-    model: process.env.OPENAI_COMPLETION_MODEL || "gpt-3.5-turbo",
-    messages: [{ role: "user", content: prompt }],
-    max_tokens: 200,
-  });
+    const completion = await client.chat.completions.create({
+      model: process.env.OPENAI_COMPLETION_MODEL!,
+      messages: [{ role: "user", content: prompt }]
+    });
 
-  return gresp.choices[0].message?.content || "";
+    return completion.choices[0].message?.content?.trim() || "No suggestion generated.";
+  } catch (err) {
+    console.error("Error in suggestReply:", err);
+    return "Error generating suggestion.";
+  }
 }

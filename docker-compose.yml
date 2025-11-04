@@ -1,30 +1,18 @@
-version: "3.8"
 services:
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.7.0
+    image: elasticsearch:8.10.2
     container_name: es-onebox
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
-      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
     ulimits:
       memlock:
         soft: -1
         hard: -1
-    volumes:
-      - esdata:/usr/share/elasticsearch/data
     ports:
       - "9200:9200"
-
-  # optional kibana for debug
-  kibana:
-    image: docker.elastic.co/kibana/kibana:8.7.0
-    environment:
-      ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
-    ports:
-      - "5601:5601"
-    depends_on:
-      - elasticsearch
-
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
 volumes:
   esdata:
