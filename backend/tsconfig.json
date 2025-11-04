@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    /* Core Output */
+    "target": "ES2022",                    // Modern syntax, supported by Node 18+
+    "module": "NodeNext",                  // Enables proper ESM handling
+    "moduleResolution": "NodeNext",        // Makes TS resolve ESM imports correctly
+    "rootDir": "./src",
+    "outDir": "./dist",
+
+    /* Interop & Libraries */
+    "esModuleInterop": true,               // Allows default imports for CommonJS
+    "allowSyntheticDefaultImports": true,  // Helps with non-ESM packages like imap or mailparser
+    "resolveJsonModule": true,             // If you import JSON configs
+    "types": ["node"],                     // Ensures Node.js types are available
+    "lib": ["ES2022"],
+
+    /* Type Safety & Build Options */
+    "strict": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "declaration": true,
+    "declarationMap": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}
